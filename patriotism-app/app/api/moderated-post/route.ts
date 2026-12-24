@@ -1,9 +1,6 @@
+import { moderate } from "@/lib/moderation";
 import { NextResponse } from "next/server";
-import {
-  checkRateLimit,
-  readJsonSafely,
-} from "@/lib/api-protection";
-
+import { checkRateLimit, readJsonSafely } from "@/lib/api-protection";
 
 type PostBody = {
   kind?: "discussion" | "reply";
@@ -15,75 +12,6 @@ type PostBody = {
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function basicSafetyCheck(content: string) {
-  const threatPattern =
-    /\b(i will|i'll|im going to|i am going to|we will|we're going to)\s+(kill|hurt|attack|shoot|burn)\b/i;
-
-  const urls = content.match(/https?:\/\/\S+/gi) ?? [];
-
-  if (threatPattern.test(content)) {
-    return {
-      allowed: false,
-      message:
-        "This message appears to contain a threat. Please rewrite it respectfully.",
-      mode: "rules" as const,
-    };
-  }
-
-  if (urls.length >= 4) {
-    return {
-      allowed: false,
-      message:
-        "This message contains too many links and may be spam. Please review it.",
-      mode: "rules" as const,
-    };
-  }
-
-  return { allowed: true, message: "", mode: "rules" as const };
-}
-
-async function moderate(content: string) {
-  const apiKey = process.env.OPENAI_API_KEY;
-
-  if (!apiKey) return basicSafetyCheck(content);
-
-  const response = await fetch(
-    "https://api.openai.com/v1/moderations",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "omni-moderation-latest",
-        input: content,
-      }),
-      cache: "no-store",
-    },
-  );
-
-  if (!response.ok) throw new Error("MODERATION_UNAVAILABLE");
-
-  const result = (await response.json()) as {
-    results?: Array<{ flagged?: boolean }>;
-  };
-
-  if (!result.results?.length) {
-    throw new Error("MODERATION_UNAVAILABLE");
-  }
-
-  const flagged = result.results[0].flagged === true;
-
-  return {
-    allowed: !flagged,
-    message: flagged
-      ? "This message was flagged by the safety check. Please revise it or contact an administrator if you believe this is a mistake."
-      : "",
-    mode: "ai" as const,
-  };
-}
 
 function serviceHeaders(key: string) {
   return {
@@ -130,8 +58,7 @@ function rateLimitResponse(retryAfterSeconds: number) {
 export async function POST(request: Request) {
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const publishableKey =
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     if (!url || !publishableKey || !serviceKey) {
@@ -221,10 +148,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const content =
-      typeof body.body === "string" ? body.body.trim() : "";
-    const title =
-      typeof body.title === "string" ? body.title.trim() : "";
+    const content = typeof body.body === "string" ? body.body.trim() : "";
+    const title = typeof body.title === "string" ? body.title.trim() : "";
 
     if (
       !content ||
@@ -243,8 +168,7 @@ export async function POST(request: Request) {
     if (
       kind === "discussion" &&
       body.group_id != null &&
-      (typeof body.group_id !== "string" ||
-        !uuidPattern.test(body.group_id))
+      (typeof body.group_id !== "string" || !uuidPattern.test(body.group_id))
     ) {
       return NextResponse.json(
         { error: "Invalid discussion group." },
@@ -312,8 +236,7 @@ export async function POST(request: Request) {
       if (!memberships.length) {
         return NextResponse.json(
           {
-            error:
-              "You must belong to this discussion group before posting.",
+            error: "You must belong to this discussion group before posting.",
           },
           { status: 403 },
         );
@@ -333,8 +256,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const table =
-      kind === "discussion" ? "discussions" : "discussion_replies";
+    const table = kind === "discussion" ? "discussions" : "discussion_replies";
 
     const insertBody =
       kind === "discussion"
@@ -385,10 +307,7 @@ export async function POST(request: Request) {
       mode: decision.mode,
     });
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === "MODERATION_UNAVAILABLE"
-    ) {
+    if (error instanceof Error && error.message === "MODERATION_UNAVAILABLE") {
       return NextResponse.json(
         {
           error:

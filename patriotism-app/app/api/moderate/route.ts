@@ -1,34 +1,6 @@
+import { moderate } from "@/lib/moderation";
 import { NextResponse } from "next/server";
-import {
-  checkRateLimit,
-  readJsonSafely,
-} from "@/lib/api-protection";
-
-
-function basicSafetyCheck(content: string) {
-  const threatPattern =
-    /\b(i will|i'll|im going to|i am going to|we will|we're going to)\s+(kill|hurt|attack|shoot|burn)\b/i;
-
-  const urls = content.match(/https?:\/\/\S+/gi) ?? [];
-
-  if (threatPattern.test(content)) {
-    return {
-      allowed: false,
-      message:
-        "This message appears to contain a threat. Please rewrite it respectfully.",
-    };
-  }
-
-  if (urls.length >= 4) {
-    return {
-      allowed: false,
-      message:
-        "This message contains too many links and may be spam. Please review it.",
-    };
-  }
-
-  return { allowed: true, message: "" };
-}
+import { checkRateLimit, readJsonSafely } from "@/lib/api-protection";
 
 function rateLimitResponse(retryAfterSeconds: number) {
   return NextResponse.json(
@@ -43,8 +15,7 @@ function rateLimitResponse(retryAfterSeconds: number) {
 export async function POST(request: Request) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseKey =
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
     const authorization = request.headers.get("authorization");
     const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
 
@@ -148,8 +119,7 @@ export async function POST(request: Request) {
     }
 
     const body = parsed.value as { content?: unknown };
-    const content =
-      typeof body.content === "string" ? body.content.trim() : "";
+    const content = typeof body.content === "string" ? body.content.trim() : "";
 
     if (!content || content.length > 8000) {
       return NextResponse.json(
@@ -158,62 +128,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
-
-    if (!apiKey) {
-      return NextResponse.json({
-        ...basicSafetyCheck(content),
-        mode: "rules",
-      });
-    }
-
-    const moderationResponse = await fetch(
-      "https://api.openai.com/v1/moderations",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "omni-moderation-latest",
-          input: content,
-        }),
-        cache: "no-store",
-      },
-    );
-
-    if (!moderationResponse.ok) {
+    return NextResponse.json(await moderate(content));
+  } catch (error) {
+    if (error instanceof Error && error.message === "MODERATION_UNAVAILABLE") {
       return NextResponse.json(
-        {
-          error:
-            "AI moderation is temporarily unavailable. Please try again later.",
-        },
+        { error: "Moderation is temporarily unavailable. Please try again." },
         { status: 503 },
       );
     }
-
-    const result = (await moderationResponse.json()) as {
-      results?: Array<{ flagged?: boolean }>;
-    };
-
-    if (!result.results?.length) {
-      return NextResponse.json(
-        { error: "The moderation service returned no decision. Please retry." },
-        { status: 503 },
-      );
-    }
-
-    const flagged = result.results[0].flagged === true;
-
-    return NextResponse.json({
-      allowed: !flagged,
-      message: flagged
-        ? "This message was flagged by the safety check. Please revise it or contact an administrator if you believe this is a mistake."
-        : "",
-      mode: "ai",
-    });
-  } catch {
     return NextResponse.json(
       { error: "Moderation could not complete. Please try again." },
       { status: 500 },

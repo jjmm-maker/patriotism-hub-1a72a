@@ -12,7 +12,7 @@
   --muted: #a3b5a7;
 }
 
- inline {
+@theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -2679,7 +2679,7 @@ body::before {
 
 /* Default text throughout page content */
 .hub .page-content,
-.hub .page-content * {
+.hub .page-content *:not(.ug, .ug *) {
   color: #171717 !important;
 }
 
@@ -2848,3 +2848,14 @@ body::before {
     padding: 12px;
   }
 }
+
+/* Keep the sidebar's cream cards readable against the dark navigation. */
+.hub .sidebar .workspace-copy strong,
+.hub .sidebar .help-card strong { color: #1f3026 !important; }
+.hub .sidebar .workspace-copy span,
+.hub .sidebar .help-card p { color: #4d5048 !important; }
+.hub .breadcrumb { color: #d5d8d4 !important; }
+.hub .page-content .primary-button { color: white !important; }
+.hub .page-content .primary-button:hover,
+.hub .page-content .banner-button:hover,
+.hub .page-content .banner-button:hover span { color: #171717 !important; }

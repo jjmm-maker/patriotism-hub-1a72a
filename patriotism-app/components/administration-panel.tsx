@@ -30,8 +30,6 @@ export default function AdministrationPanel() {
 
   const loadData = useCallback(async () => {
     try {
-      setMessage("");
-
       const { data: authData, error: authError } =
         await supabase.auth.getUser();
 
@@ -104,12 +102,15 @@ export default function AdministrationPanel() {
         throw new Error("You cannot change your own approval status here.");
       }
 
-      const { error } = await supabase
+      const { error, count } = await supabase
         .from("profiles")
-        .update(changes)
+        .update(changes, { count: "exact" })
         .eq("id", user.id);
 
       if (error) throw error;
+      if (count === 0) {
+        throw new Error("No account was changed. Refresh and try again.");
+      }
 
       setMessage("Account updated successfully.");
       await loadData();

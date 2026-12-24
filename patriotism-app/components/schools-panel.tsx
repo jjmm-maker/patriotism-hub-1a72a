@@ -33,8 +33,6 @@ export default function SchoolsPanel() {
 
       if (authError) throw authError;
 
-      setMessage("");
-
       if (!authData.user) {
         setSchools([]);
         setIsAdmin(false);
@@ -221,7 +219,7 @@ export default function SchoolsPanel() {
               required
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Enter school name"
+
               className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-3 text-white outline-none focus:border-green-500"
             />
           </div>
@@ -239,7 +237,7 @@ export default function SchoolsPanel() {
                 required
                 value={district}
                 onChange={(event) => setDistrict(event.target.value)}
-                placeholder="Enter district"
+
                 className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-3 text-white outline-none focus:border-green-500"
               />
             </div>
@@ -278,7 +276,7 @@ export default function SchoolsPanel() {
               id="school-registration-number"
               value={registrationNumber}
               onChange={(event) => setRegistrationNumber(event.target.value)}
-              placeholder="Enter registration number"
+
               className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-3 text-white outline-none focus:border-green-500"
             />
           </div>
@@ -294,7 +292,7 @@ export default function SchoolsPanel() {
       )}
 
       <div>
-        <label htmlFor="school-search" className="sr-only">
+        <label htmlFor="school-search" className="block mb-2 text-sm font-medium">
           Search schools
         </label>
         <input
@@ -302,7 +300,7 @@ export default function SchoolsPanel() {
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search by school, district, region, or status..."
+
           className="w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-white outline-none focus:border-green-500"
         />
       </div>

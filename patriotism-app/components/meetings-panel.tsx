@@ -133,9 +133,10 @@ export default function MeetingsPanel() {
     setEditingId(meeting.id);
     setTitle(meeting.title);
     setDescription(meeting.description ?? "");
-    setMeetingDate(
-      new Date(meeting.meeting_date).toISOString().slice(0, 16)
-    );
+    // datetime-local expects the same local wall time shown on the meeting card.
+    const date = new Date(meeting.meeting_date);
+    const localTime = date.getTime() - date.getTimezoneOffset() * 60_000;
+    setMeetingDate(new Date(localTime).toISOString().slice(0, 16));
     setMeetUrl(meeting.meet_url);
     setError("");
     setSuccess("");
@@ -193,13 +194,16 @@ export default function MeetingsPanel() {
 
     try {
       if (editingId) {
-        const { error: updateError } = await supabase
+        const { error: updateError, count } = await supabase
           .from("meetings")
-          .update(payload)
+          .update(payload, { count: "exact" })
           .eq("id", editingId);
 
         if (updateError) throw updateError;
 
+        if (count === 0) {
+          throw new Error("No meeting was updated. Refresh and try again.");
+        }
         setSuccess("Meeting updated successfully.");
       } else {
         const { error: insertError } = await supabase
@@ -239,19 +243,20 @@ export default function MeetingsPanel() {
     setError("");
     setSuccess("");
 
-    const { error: deleteError } = await supabase
+    const { error: deleteError, count } = await supabase
       .from("meetings")
-      .delete()
+      .delete({ count: "exact" })
       .eq("id", meeting.id);
 
-    if (deleteError) {
-      setError(deleteError.message);
+    if (deleteError || count === 0) {
+      setError(deleteError?.message ?? "No meeting was deleted. Refresh and try again.");
       return;
     }
 
     setMeetings((current) =>
       current.filter((item) => item.id !== meeting.id)
     );
+    if (editingId === meeting.id) resetForm();
     setSuccess("Meeting deleted.");
   }
 
@@ -407,7 +412,7 @@ export default function MeetingsPanel() {
                 onChange={(event) => setTitle(event.target.value)}
                 maxLength={150}
                 required
-                placeholder="e.g. National Patriotism Coordinators Meeting"
+
                 style={inputStyle}
               />
             </div>
@@ -436,7 +441,7 @@ export default function MeetingsPanel() {
                 value={meetUrl}
                 onChange={(event) => setMeetUrl(event.target.value)}
                 required
-                placeholder="https://meet.google.com/..."
+
                 style={inputStyle}
               />
               <p className="mt-2 text-xs text-gray-500">
@@ -455,7 +460,7 @@ export default function MeetingsPanel() {
                 onChange={(event) => setDescription(event.target.value)}
                 rows={4}
                 maxLength={5000}
-                placeholder="Meeting purpose, agenda and preparation..."
+
                 style={{ ...inputStyle, resize: "vertical" }}
               />
             </div>

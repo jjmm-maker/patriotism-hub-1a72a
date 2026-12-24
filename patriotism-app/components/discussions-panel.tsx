@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 
 type DiscussionGroup = {
@@ -58,9 +58,10 @@ export default function DiscussionsPanel() {
   const [replies, setReplies] = useState<DiscussionReply[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [selectedDiscussionId, setSelectedDiscussionId] = useState("");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [replyBody, setReplyBody] = useState("");
+  const [discussionDrafts, setDiscussionDrafts] = useState<
+    Record<string, { title: string; body: string }>
+  >({});
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [groupName, setGroupName] = useState("");
   const [groupDescription, setGroupDescription] = useState("");
   const [showGroupForm, setShowGroupForm] = useState(false);
@@ -69,6 +70,45 @@ export default function DiscussionsPanel() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+
+  // Invalidate in-flight reads immediately when switching spaces or threads.
+  const memberRequest = useRef(0);
+  const discussionRequest = useRef(0);
+  const replyRequest = useRef(0);
+
+  const space = selectedGroupId ?? "national";
+  const { title, body } = discussionDrafts[space] ?? { title: "", body: "" };
+  const replyBody = replyDrafts[selectedDiscussionId] ?? "";
+
+  function setDiscussionDraft(title: string, body: string) {
+    setDiscussionDrafts((drafts) => ({ ...drafts, [space]: { title, body } }));
+  }
+
+  function setReplyBody(value: string) {
+    setReplyDrafts((drafts) => ({ ...drafts, [selectedDiscussionId]: value }));
+  }
+
+  function selectDiscussion(id: string) {
+    if (id === selectedDiscussionId) return;
+    replyRequest.current++;
+    setReplies([]);
+    setSelectedDiscussionId(id);
+  }
+
+  function selectGroup(id: string | null) {
+    if (id !== selectedGroupId) {
+      memberRequest.current++;
+      discussionRequest.current++;
+      setMemberships([]);
+      setSelectedUserToAdd("");
+      setDiscussions([]);
+      setLoading(true);
+      setSelectedGroupId(id);
+    }
+    selectDiscussion("");
+    setMessage("");
+    setErrorMessage("");
+  }
 
   const isAdmin = profile?.role === "national_admin";
   const selectedDiscussion = discussions.find(
@@ -86,6 +126,7 @@ export default function DiscussionsPanel() {
   }, []);
 
   const loadGroupMembers = useCallback(async () => {
+    const request = ++memberRequest.current;
     if (!selectedGroupId || !isAdmin) {
       setMemberships([]);
       return;
@@ -97,6 +138,7 @@ export default function DiscussionsPanel() {
       .eq("group_id", selectedGroupId)
       .order("joined_at", { ascending: true });
 
+    if (request !== memberRequest.current) return;
     if (error) {
       setErrorMessage(error.message);
       setMemberships([]);
@@ -107,6 +149,7 @@ export default function DiscussionsPanel() {
   }, [selectedGroupId, isAdmin]);
 
   const loadDiscussions = useCallback(async () => {
+    const request = ++discussionRequest.current;
     setLoading(true);
     setErrorMessage("");
 
@@ -121,6 +164,7 @@ export default function DiscussionsPanel() {
         : query.is("group_id", null);
 
       const { data, error } = await query;
+      if (request !== discussionRequest.current) return;
 
       if (error) throw error;
 
@@ -133,17 +177,19 @@ export default function DiscussionsPanel() {
           : "",
       );
     } catch (error) {
+      if (request !== discussionRequest.current) return;
       setErrorMessage(
         error instanceof Error
           ? error.message
           : "Unable to load discussions.",
       );
     } finally {
-      setLoading(false);
+      if (request === discussionRequest.current) setLoading(false);
     }
   }, [selectedGroupId]);
 
   const loadReplies = useCallback(async () => {
+    const request = ++replyRequest.current;
     if (!selectedDiscussionId) {
       setReplies([]);
       return;
@@ -155,6 +201,7 @@ export default function DiscussionsPanel() {
       .eq("discussion_id", selectedDiscussionId)
       .order("created_at", { ascending: true });
 
+    if (request !== replyRequest.current) return;
     if (error) {
       setErrorMessage(error.message);
       setReplies([]);
@@ -235,12 +282,13 @@ export default function DiscussionsPanel() {
   }, [loadGroupMembers]);
 
   useEffect(() => {
+    if (!profile) return;
     const timer = window.setTimeout(() => {
       void loadDiscussions();
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [loadDiscussions]);
+  }, [loadDiscussions, profile]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -311,13 +359,16 @@ export default function DiscussionsPanel() {
     setMessage("");
 
     try {
-      const { error } = await supabase
+      const { error, count } = await supabase
         .from("discussion_group_members")
-        .delete()
+        .delete({ count: "exact" })
         .eq("group_id", selectedGroupId)
         .eq("user_id", userIdToRemove);
 
       if (error) throw error;
+      if (count === 0) {
+        throw new Error("No membership was changed. Refresh and try again.");
+      }
 
       await loadGroupMembers();
       setMessage(
@@ -381,16 +432,15 @@ export default function DiscussionsPanel() {
       const data = result.record;
       const safety = { mode: result.mode };
 
-      setTitle("");
-      setBody("");
+      setDiscussionDraft("", "");
       setShowDiscussionForm(false);
       setMessage(
         safety.mode === "ai"
           ? "Discussion created and passed AI moderation."
-          : "Discussion created. Basic safety checks were used; AI moderation is not configured yet.",
+          : "Discussion created. Basic safety checks passed.",
       );
       await loadDiscussions();
-      setSelectedDiscussionId(data.id);
+      selectDiscussion(data.id);
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -412,6 +462,8 @@ export default function DiscussionsPanel() {
       if (!isAdmin || !userId) {
         throw new Error("Only a National Administrator can create groups.");
       }
+
+      if (!groupName.trim()) throw new Error("Enter a group name.");
 
       const { data: group, error: groupError } = await supabase
         .from("discussion_groups")
@@ -442,8 +494,7 @@ export default function DiscussionsPanel() {
       setGroupDescription("");
       setShowGroupForm(false);
       await loadGroups();
-      setSelectedGroupId(group.id);
-      setSelectedDiscussionId("");
+      selectGroup(group.id);
       setMessage("Group created. You have been added as a member.");
     } catch (error) {
       setErrorMessage(
@@ -506,7 +557,7 @@ export default function DiscussionsPanel() {
       setMessage(
         safety.mode === "ai"
           ? "Reply posted and passed AI moderation."
-          : "Reply posted. Basic safety checks were used; AI moderation is not configured yet.",
+          : "Reply posted. Basic safety checks passed.",
       );
     } catch (error) {
       setErrorMessage(
@@ -657,7 +708,7 @@ export default function DiscussionsPanel() {
               onChange={(event) => setGroupName(event.target.value)}
               required
               maxLength={100}
-              placeholder="e.g. Central Region Coordinators"
+
             />
           </label>
           <label style={{ display: "block", marginTop: 12 }}>
@@ -668,7 +719,7 @@ export default function DiscussionsPanel() {
               onChange={(event) => setGroupDescription(event.target.value)}
               rows={3}
               maxLength={1000}
-              placeholder="What is this group for?"
+
             />
           </label>
           <button
@@ -696,10 +747,11 @@ export default function DiscussionsPanel() {
             <input
               style={inputStyle}
               value={title}
-              onChange={(event) => setTitle(event.target.value)}
+              readOnly={saving}
+              onChange={(event) => setDiscussionDraft(event.target.value, body)}
               required
               maxLength={180}
-              placeholder="What would you like to discuss?"
+
             />
           </label>
           <label style={{ display: "block", marginTop: 12 }}>
@@ -707,11 +759,12 @@ export default function DiscussionsPanel() {
             <textarea
               style={inputStyle}
               value={body}
-              onChange={(event) => setBody(event.target.value)}
+              readOnly={saving}
+              onChange={(event) => setDiscussionDraft(title, event.target.value)}
               required
               rows={4}
-              maxLength={10000}
-              placeholder="Share your idea, question or experience…"
+              maxLength={8000}
+
             />
           </label>
           <button
@@ -739,11 +792,8 @@ export default function DiscussionsPanel() {
 
           <button
             type="button"
-            onClick={() => {
-              setSelectedGroupId(null);
-              setSelectedDiscussionId("");
-              setMessage("");
-            }}
+            disabled={saving}
+            onClick={() => selectGroup(null)}
             style={{
               ...buttonStyle,
               display: "block",
@@ -777,11 +827,8 @@ export default function DiscussionsPanel() {
               <button
                 key={group.id}
                 type="button"
-                onClick={() => {
-                  setSelectedGroupId(group.id);
-                  setSelectedDiscussionId("");
-                  setMessage("");
-                }}
+                disabled={saving}
+                onClick={() => selectGroup(group.id)}
                 style={{
                   ...buttonStyle,
                   display: "block",
@@ -956,6 +1003,7 @@ export default function DiscussionsPanel() {
               <button
                 type="button"
                 style={buttonStyle}
+                disabled={saving}
                 onClick={() => void loadDiscussions()}
               >
                 Refresh
@@ -986,7 +1034,8 @@ export default function DiscussionsPanel() {
                   <button
                     key={discussion.id}
                     type="button"
-                    onClick={() => setSelectedDiscussionId(discussion.id)}
+                    disabled={saving}
+                    onClick={() => selectDiscussion(discussion.id)}
                     style={{
                       display: "block",
                       width: "100%",
@@ -1112,11 +1161,12 @@ export default function DiscussionsPanel() {
                     <textarea
                       style={inputStyle}
                       value={replyBody}
+                      readOnly={saving}
                       onChange={(event) => setReplyBody(event.target.value)}
                       required
                       rows={3}
                       maxLength={5000}
-                      placeholder="Write a constructive response…"
+
                     />
                   </label>
                   <button
@@ -1138,8 +1188,7 @@ export default function DiscussionsPanel() {
       </div>
 
       <p style={{ color: "#718075", fontSize: 12 }}>
-        Messages are checked before posting. Full AI moderation requires a
-        server-side OPENAI_API_KEY; otherwise, only basic safety rules run.
+        Google Gemini checks discussions and replies before posting. Do not include private student information.
       </p>
     </section>
   );

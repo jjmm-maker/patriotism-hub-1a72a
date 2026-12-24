@@ -30,8 +30,6 @@ export default function AnnouncementsPanel() {
 
       if (userError) throw userError;
 
-      setMessage("");
-
       if (!userData.user) {
         setItems([]);
         setIsAdmin(false);
@@ -210,7 +208,7 @@ export default function AnnouncementsPanel() {
               maxLength={180}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="Enter a clear title"
+
               className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-3 text-white outline-none focus:border-green-500"
             />
           </div>
@@ -250,7 +248,7 @@ export default function AnnouncementsPanel() {
               rows={6}
               value={body}
               onChange={(event) => setBody(event.target.value)}
-              placeholder="Write the announcement for approved members..."
+
               className="w-full rounded-xl border border-gray-700 bg-gray-900 px-4 py-3 text-white outline-none focus:border-green-500"
             />
           </div>
@@ -266,7 +264,7 @@ export default function AnnouncementsPanel() {
       )}
 
       <div>
-        <label htmlFor="announcement-search" className="sr-only">
+        <label htmlFor="announcement-search" className="block mb-2 text-sm font-medium">
           Search announcements
         </label>
         <input
@@ -274,7 +272,7 @@ export default function AnnouncementsPanel() {
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search announcements..."
+
           className="w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-white outline-none focus:border-green-500"
         />
       </div>

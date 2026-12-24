@@ -38,11 +38,11 @@ const categories = [
   "Other issue",
 ];
 
-const statuses = ["open", "under_review", "resolved"];
+const statuses = ["open", "in_review", "resolved"];
 
 const statusLabels: Record<string, string> = {
   open: "Open",
-  under_review: "Under review",
+  in_review: "Under review",
   resolved: "Resolved",
 };
 
@@ -73,7 +73,7 @@ export default function SchoolReportsPanel() {
       )
       .order("created_at", { ascending: false });
 
-    if (!isAdmin) {
+    if (currentProfile.role !== "national_admin") {
       query = query.eq("submitted_by", currentProfile.id);
     }
 
@@ -82,7 +82,7 @@ export default function SchoolReportsPanel() {
     if (error) throw error;
 
     setReports((data ?? []) as SchoolReport[]);
-  }, [isAdmin]);
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -166,6 +166,10 @@ export default function SchoolReportsPanel() {
         throw new Error("An approved account is required.");
       }
 
+      if (!title.trim() || !description.trim()) {
+        throw new Error("Enter both a report title and description.");
+      }
+
       const reportSchoolId = isAdmin
         ? schoolId || null
         : profile.school_id;
@@ -222,16 +226,19 @@ export default function SchoolReportsPanel() {
     setMessage("");
 
     try {
-      const { error } = await supabase
+      const { error, count } = await supabase
         .from("school_reports")
         .update({
           status: editingStatus,
           administrator_notes: editingNotes.trim() || null,
           updated_at: new Date().toISOString(),
-        })
+        }, { count: "exact" })
         .eq("id", reportId);
 
       if (error) throw error;
+      if (count === 0) {
+        throw new Error("No report was changed. Refresh and try again.");
+      }
 
       setEditingReportId("");
       setMessage("Report status and administrator notes updated.");
@@ -425,7 +432,7 @@ export default function SchoolReportsPanel() {
               onChange={(event) => setTitle(event.target.value)}
               required
               maxLength={180}
-              placeholder="Briefly describe the issue or suggestion"
+
             />
           </label>
 
@@ -455,7 +462,7 @@ export default function SchoolReportsPanel() {
               minLength={5}
               maxLength={10000}
               rows={5}
-              placeholder="Explain the situation, its effect, and any action you recommend…"
+
             />
           </label>
 
@@ -492,7 +499,7 @@ export default function SchoolReportsPanel() {
           {
             label: "Under review",
             count: reports.filter(
-              (report) => report.status === "under_review",
+              (report) => report.status === "in_review",
             ).length,
           },
           {
@@ -600,13 +607,13 @@ export default function SchoolReportsPanel() {
                         color:
                           report.status === "resolved"
                             ? "#86EFAC"
-                            : report.status === "under_review"
+                            : report.status === "in_review"
                               ? "#FDE68A"
                               : "#D1D5DB",
                         background:
                           report.status === "resolved"
                             ? "#102417"
-                            : report.status === "under_review"
+                            : report.status === "in_review"
                               ? "#29230F"
                               : "#151A16",
                         fontSize: 12,
@@ -722,7 +729,7 @@ export default function SchoolReportsPanel() {
                               style={inputStyle}
                               rows={3}
                               maxLength={5000}
-                              placeholder="Record the action taken or feedback for the school…"
+
                             />
                           </label>
 

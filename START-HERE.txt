@@ -1,0 +1,1 @@
+Open patriotism-app as the project root. See README.md inside for setup and editing instructions. Keep your current .env.local. The database migrations have already been applied. Do not run them again.

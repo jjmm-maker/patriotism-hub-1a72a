@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  createContext,
   useEffect,
   useState,
   type FormEvent,
@@ -17,6 +18,8 @@ type Profile = {
   approval_status: string;
 };
 
+export const Account = createContext<Profile | null>(null);
+
 export default function AuthGate({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<Screen>("loading");
   const [email, setEmail] = useState("");
@@ -26,61 +29,67 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function checkProfile(userId: string | null) {
-    if (!userId) {
-      setProfile(null);
-      setScreen("login");
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("full_name, email, role, approval_status")
-      .eq("id", userId)
-      .single();
-
-    if (error || !data) {
-      setMessage(
-        "We couldn't load your profile. Please try again or contact the administrator.",
-      );
-      setScreen("error");
-      return;
-    }
-
-    setProfile(data as Profile);
-
-    if (data.approval_status === "approved") {
-      setScreen("approved");
-    } else if (data.approval_status === "rejected") {
-      setScreen("rejected");
-    } else {
-      setScreen("pending");
-    }
-  }
-
   useEffect(() => {
-    let active = true;
+    let generation = 0;
+    let currentUserId: string | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (active) {
-        void checkProfile(data.session?.user.id ?? null);
+    async function checkProfile(userId: string, request: number) {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("full_name, email, role, approval_status")
+        .eq("id", userId)
+        .single();
+
+      // A newer session or sign-out supersedes this response.
+      if (request !== generation) return;
+
+      if (error || !data) {
+        setMessage(
+          "We couldn't load your profile. Please try again or contact the administrator.",
+        );
+        setScreen("error");
+        return;
       }
-    });
 
+      setProfile(data as Profile);
+      setMessage("");
+      if (data.approval_status === "approved") {
+        setScreen("approved");
+      } else if (data.approval_status === "rejected") {
+        setScreen("rejected");
+      } else {
+        setScreen("pending");
+      }
+    }
+
+    // Supabase sends INITIAL_SESSION as well as subsequent account changes.
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) {
-        setTimeout(() => {
-          if (active) {
-            void checkProfile(session?.user.id ?? null);
-          }
-        }, 0);
+      const request = ++generation;
+      clearTimeout(timer);
+      const userId = session?.user.id ?? null;
+      if (userId !== currentUserId) {
+        currentUserId = userId;
+        setProfile(null);
+        setPassword("");
+        setMessage("");
+        setScreen(userId ? "loading" : "login");
       }
+
+      if (!userId) {
+        setScreen("login");
+        return;
+      }
+
+      // Start the query after the auth callback releases its lock.
+      timer = setTimeout(() => void checkProfile(userId, request), 0);
     });
 
     return () => {
-      active = false;
+      generation++;
+      clearTimeout(timer);
       subscription.unsubscribe();
     };
   }, []);
@@ -92,6 +101,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
     try {
       if (screen === "register") {
+        if (!fullName.trim()) throw new Error("Enter your full name.");
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -104,23 +114,20 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
         if (error) throw error;
 
-        if (data.session && data.user) {
-          await checkProfile(data.user.id);
-        } else {
+        if (!data.session) {
+          setPassword("");
           setScreen("login");
           setMessage(
             "Registration received. Check your email if confirmation is required, then sign in. Your account must be approved by a National Administrator.",
           );
         }
       } else {
-        const { data, error } = await supabase.auth.signInWithPassword({
+        const { error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
 
         if (error) throw error;
-
-        await checkProfile(data.user.id);
       }
     } catch (error) {
       setMessage(
@@ -206,7 +213,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             Sign out
           </button>
         </div>
-        {children}
+        {message && <p role="alert">{message}</p>}
+        <Account.Provider value={profile}>{children}</Account.Provider>
       </>
     );
   }
@@ -267,7 +275,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                 autoComplete="name"
                 required
                 maxLength={100}
-                placeholder="Enter your full name"
+
               />
             </label>
           )}
@@ -281,7 +289,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
               onChange={(event) => setEmail(event.target.value)}
               autoComplete="email"
               required
-              placeholder="you@example.com"
+
             />
           </label>
 
@@ -297,7 +305,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
               }
               minLength={6}
               required
-              placeholder="Enter your password"
+
             />
           </label>
 

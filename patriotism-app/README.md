@@ -1,36 +1,17 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Patriotism School Hub
 
-## Getting Started
+Use Node.js 24 and run `npm ci` from this folder. Restore your existing .env.local or copy .env.example to .env.local and supply the credentials privately. Use a publishable key for the browser. SUPABASE_SERVICE_ROLE_KEY and GEMINI_API_KEY belong only on the server. Restart after changing environment variables.
 
-First, run the development server:
+Run `npm run dev` locally. Run `npm run lint`, `node tests/uganda.test.mjs` and `npm run build` to check the project. Use `npm start` for a built server. The app needs a Next.js server for moderation. Preserve the same variables in your deployment.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Explore Uganda
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+All approved users can publish changes immediately. Choose Edit section to change the introduction, heading, text, ordering and individual entries. Refresh retrieves other people's edits. If someone has changed the same entry, copy your changes before closing the editor, refresh and reapply them. Favourites are personal to the account and browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Under Trainers, check the names, titles and roles from the supplied reference before publication. Add portraits only after obtaining authorization.
+- Under Album, add a photo or video with a title and caption. Include credit and obtain required permissions for anyone shown, especially pupils. Upload JPEG, PNG, WebP, MP4 or WebM files up to 40 MB each. Browser playback depends on the codec. Use HTTPS or localhost. Uploaded files have private storage and temporary signed links. Removing an entry hides it for everyone. Only an uploader or administrator can delete the underlying file, so administrators should review unused storage.
+- Calendar uses Uganda time for Today. Select a date to see events and use Edit section to add one. Fixed dates repeat each year. Check lunar holidays and new annual announcements before publishing a schedule. Enter movable holidays separately each year.
+- Source photos in public/uganda are web-sized Wikimedia Commons files. Source, photographer and license links are in lib/uganda-credits.json and displayed with the pictures. Images may be cropped to fit the cards. Keep the original attributions and licenses when redistributing.
+- The bundled defaults in lib/uganda-content.ts are merged with shared overrides in public.explore_uganda. Keep the default entry IDs stable when updating the source.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The Supabase changes are already installed in patriotism-school-hub. Do not rerun them. The database-review folder contains migration records, not a complete database export.
